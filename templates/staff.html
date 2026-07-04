@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Byte Me — Inventory Staff Portal</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script defer src="{{ url_for('static', filename='js/portal-api.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/portal-profile.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/portal-sidebar.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/portal-notifications.js') }}"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+  <script defer src="{{ url_for('static', filename='js/staff-portal.js') }}"></script>
+</head>
+<body data-username="{{ username }}" data-portal-role="staff">
+<div class="staff-app">
+  <aside class="staff-sidebar" id="staff-sidebar">
+    <div class="staff-brand"><div class="staff-brand-mark">B</div><div class="staff-brand-copy"><strong>Byte Me</strong><span>Inventory Control</span></div></div>
+    <nav class="staff-nav">
+      <div class="staff-nav-label">Workspace</div>
+      <button class="staff-nav-item active" data-title="Dashboard" data-screen="dashboard"><i class="ti ti-home"></i><span>Dashboard</span></button>
+
+      <div class="staff-nav-group">
+        <button class="staff-nav-item group-toggle" data-title="Inventory"><i class="ti ti-package"></i><span>Inventory</span><i class="ti ti-chevron-down group-arrow"></i></button>
+        <div class="staff-subnav">
+          <button data-screen="inventory-list">Inventory List</button>
+          <button data-screen="low-stock">Low Stock Items</button>
+          <button data-screen="stock-adjustments">Stock Adjustments</button>
+        </div>
+      </div>
+
+      <button class="staff-nav-item" data-title="Purchase Requests" data-screen="purchase-requests"><i class="ti ti-file-plus"></i><span>Purchase Requests</span></button>
+
+      <div class="staff-nav-group">
+        <button class="staff-nav-item group-toggle" data-title="Delivery Receiving"><i class="ti ti-truck-delivery"></i><span>Delivery Receiving</span><i class="ti ti-chevron-down group-arrow"></i></button>
+        <div class="staff-subnav">
+          <button data-screen="receive-deliveries">Scan Delivery QR Code</button>
+          <button data-screen="pending-deliveries">Pending Deliveries</button>
+          <button data-screen="delivery-history">Delivery History</button>
+        </div>
+      </div>
+
+      <button class="staff-nav-item" data-title="Support Request" data-screen="support"><i class="ti ti-headset"></i><span>Support Request</span></button>
+
+      <div class="staff-nav-group">
+        <button class="staff-nav-item group-toggle" data-title="Reports"><i class="ti ti-chart-bar"></i><span>Reports</span><i class="ti ti-chevron-down group-arrow"></i></button>
+        <div class="staff-subnav">
+          <button data-screen="inventory-reports">Inventory Reports</button>
+          <button data-screen="receiving-reports">Receiving Reports</button>
+        </div>
+      </div>
+    </nav>
+    <div class="staff-sidebar-footer">
+      <div class="staff-nav-label">Settings</div>
+      <a class="staff-nav-item" data-title="Profile" href="/profile?portal=staff"><i class="ti ti-user"></i><span>Profile</span></a>
+      <a class="staff-nav-item" data-title="Change Password" href="/change-password?portal=staff"><i class="ti ti-key"></i><span>Change Password</span></a>
+      <a class="staff-nav-item" data-title="Logout" href="/logout?portal=staff"><i class="ti ti-logout"></i><span>Logout</span></a>
+    </div>
+  </aside>
+  <div class="staff-sidebar-overlay" id="staff-sidebar-overlay"></div>
+
+  <main class="staff-main">
+    {% if days_remaining <= 7 and days_remaining > 0 %}
+    <div class="pw-expiry-banner {% if days_remaining <= 3 %}danger{% else %}warn{% endif %}">
+      <i class="ti ti-alert-triangle"></i>
+      <span>Your password expires in <strong>{{ days_remaining }} day{% if days_remaining != 1 %}s{% endif %}</strong>. <a href="/change-password">Change it now</a> to avoid being locked out.</span>
+    </div>
+    {% endif %}
+    <header class="staff-topbar">
+      <div class="staff-title-wrap"><button class="staff-menu-button" id="staff-menu-button" aria-label="Toggle sidebar"><i class="ti ti-menu-2"></i></button><div><h1 id="staff-page-title">Dashboard Overview</h1><p id="staff-page-subtitle">Inventory operations and receiving activity</p></div></div>
+      <div class="staff-topbar-actions">
+        <div class="portal-notifications-wrap">
+          <button type="button" class="portal-notification-button" id="portal-notification-button" aria-label="Notifications"><i class="ti ti-bell"></i><span id="portal-notification-count" hidden>0</span></button>
+          <div class="portal-notification-panel" id="portal-notification-panel" hidden>
+            <div class="portal-notification-header"><strong>Notifications</strong><button type="button" id="portal-notification-mark-all">Mark all as read</button></div>
+            <div id="portal-notification-list" class="portal-notification-list"></div>
+          </div>
+        </div>
+        <div class="staff-user"><div class="staff-user-copy"><strong id="portal-user-name">{{ username }}</strong><span>Inventory Staff</span></div><div class="staff-avatar" id="portal-user-avatar">IS</div></div>
+      </div>
+    </header>
+
+    <div class="staff-content">
+      <section class="staff-screen active" id="staff-screen-dashboard">
+        <div class="staff-kpi-grid">
+          <div class="staff-kpi"><span>Total Inventory Items</span><strong id="kpi-total-items">0</strong><i class="ti ti-package"></i></div>
+          <div class="staff-kpi alert"><span>Low Stock Items</span><strong id="kpi-low-items">0</strong><i class="ti ti-alert-triangle"></i></div>
+          <div class="staff-kpi"><span>Pending Purchase Requests</span><strong id="kpi-pending-requests">0</strong><i class="ti ti-file-plus"></i></div>
+          <div class="staff-kpi good"><span>Today's Deliveries</span><strong id="kpi-today-deliveries">0</strong><i class="ti ti-circle-check"></i></div>
+          <div class="staff-kpi"><span>Completed Deliveries</span><strong id="kpi-completed-deliveries">0</strong><i class="ti ti-truck-delivery"></i></div>
+        </div>
+        <div class="staff-grid staff-grid-two">
+          <div class="staff-card"><div class="staff-card-header"><div><h2>Recent Activities</h2><p>Receiving, inventory, and request events</p></div></div><div id="staff-activity-feed" class="staff-feed"></div></div>
+          <div class="staff-card"><div class="staff-card-header"><div><h2>Inventory Alerts</h2><p>Low stock and out-of-stock items</p></div><button class="staff-link-button" data-screen="low-stock">View all</button></div><div id="dashboard-inventory-alerts" class="staff-feed"></div></div>
+        </div>
+        <div class="staff-grid staff-grid-two">
+          <div class="staff-card"><div class="staff-card-header"><div><h2>Pending Deliveries</h2><p>Deliveries awaiting receipt</p></div><button class="staff-link-button" data-screen="pending-deliveries">View all</button></div><div id="dashboard-pending-deliveries" class="staff-feed"></div></div>
+          <div class="staff-card"><div class="staff-card-header"><div><h2>Purchase Request Status</h2><p>Summary of your submitted requests</p></div><button class="staff-link-button" data-screen="purchase-requests">View all</button></div><div id="dashboard-request-summary" class="staff-feed"></div></div>
+        </div>
+      </section>
+
+      <section class="staff-screen" id="staff-screen-inventory-list">
+        <div class="staff-toolbar"><div class="staff-search"><i class="ti ti-search"></i><input id="inventory-search" type="search" placeholder="Search item ID or name"></div><select id="inventory-status-filter"><option value="all">All statuses</option><option value="in-stock">In Stock</option><option value="low-stock">Low Stock</option><option value="critical">Critical</option><option value="out-of-stock">Out of Stock</option></select></div>
+        <div class="staff-table-card"><table><thead><tr><th>Item ID</th><th>Item Name</th><th>Category</th><th>Current Stock</th><th>Unit</th><th>Status</th><th>Last Updated</th></tr></thead><tbody id="staff-inventory-tbody"></tbody></table><div class="staff-pagination"><span id="inventory-page-info">Page 1</span><div><button type="button" id="inventory-prev"><i class="ti ti-chevron-left"></i></button><button type="button" id="inventory-next"><i class="ti ti-chevron-right"></i></button></div></div></div>
+      </section>
+
+      <section class="staff-screen" id="staff-screen-low-stock">
+        <div class="staff-alert-grid"><div class="staff-alert-card"><i class="ti ti-alert-triangle"></i><div><strong id="low-alert-count">0 items require attention</strong><span>Items at or below their reorder level</span></div></div><div class="staff-alert-card critical"><i class="ti ti-flame"></i><div><strong id="critical-alert-count">0 critical items</strong><span>Stock is at 50% or less of reorder level</span></div></div></div>
+        <div class="staff-table-card"><table><thead><tr><th>Item Name</th><th>Current Stock</th><th>Reorder Level</th><th>Status</th></tr></thead><tbody id="low-stock-tbody"></tbody></table></div>
+      </section>
+
+      <section class="staff-screen" id="staff-screen-stock-adjustments">
+        <div class="staff-grid staff-adjustment-layout">
+          <form class="staff-card staff-form-card" id="adjustment-form"><div class="staff-card-header"><div><h2>Record Stock Adjustment</h2><p>Add or deduct stock using adjustment type and quantity</p></div></div>
+            <label>Item Name<select id="adjustment-item" required></select></label>
+            <label>Current Stock<input id="adjustment-current-stock" type="text" readonly placeholder="Select an item"></label>
+            <div class="staff-form-row"><label>Adjustment Type<select id="adjustment-type" required><option value="">Select type</option><option value="Add">Add</option><option value="Deduct">Deduct</option></select></label><label>Quantity<input id="adjustment-quantity" type="number" step="0.01" min="0.01" placeholder="Enter quantity" required></label></div>
+            <label>New Current Stock<input id="adjustment-new-stock" type="text" readonly placeholder="Computed automatically"></label>
+            <label>Reason<textarea id="adjustment-reason" rows="3" placeholder="Explain why this adjustment is needed" required></textarea></label>
+            <div class="staff-form-actions"><button type="button" class="staff-btn secondary" id="adjustment-cancel">Cancel</button><button type="submit" class="staff-btn primary"><i class="ti ti-device-floppy"></i> Save Adjustment</button></div>
+          </form>
+          <div class="staff-card"><div class="staff-card-header"><div><h2>Adjustment History</h2><p>Most recent inventory corrections</p></div></div><div id="adjustment-history" class="staff-feed"></div></div>
+        </div>
+      </section>
+
+      <section class="staff-screen" id="staff-screen-purchase-requests">
+        <div class="staff-grid staff-adjustment-layout">
+          <form class="staff-card staff-form-card" id="purchase-request-form">
+            <div class="staff-card-header"><div><h2>Submit Purchase Request</h2><p>Request restock for inventory items</p></div></div>
+            <label>Item Name<select id="pr-item" required></select></label>
+            <label>Supplier<select id="pr-supplier" required><option value="">Select supplier</option></select></label>
+            <div class="staff-form-row">
+              <label>Quantity<input id="pr-qty" type="number" step="0.01" min="0.01" placeholder="Enter quantity" required></label>
+              <label>Unit<input id="pr-unit" type="text" placeholder="e.g. pcs, kg, L" value="pcs"></label>
+            </div>
+            <label>Reason<textarea id="pr-reason" rows="3" placeholder="Explain why this item is needed" required></textarea></label>
+            <div class="staff-form-actions"><button type="button" class="staff-btn secondary" id="pr-cancel">Clear</button><button type="submit" class="staff-btn primary"><i class="ti ti-send"></i> Submit Request</button></div>
+          </form>
+          <div class="staff-card">
+            <div class="staff-card-header"><div><h2>My Purchase Requests</h2><p>Track status of your submitted requests</p></div></div>
+            <div class="staff-table-card" style="border:0;box-shadow:none">
+              <table><thead><tr><th>Request ID</th><th>Item</th><th>Supplier</th><th>Qty</th><th>Status</th><th>Date</th><th>Review Note</th></tr></thead><tbody id="purchase-requests-tbody"></tbody></table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="staff-screen" id="staff-screen-pending-deliveries">
+        <div class="staff-table-card"><table><thead><tr><th>Delivery ID</th><th>Supplier</th><th>Purchase Order</th><th>Item</th><th>Expected Qty</th><th>Status</th><th>Action</th></tr></thead><tbody id="pending-deliveries-tbody"></tbody></table></div>
+      </section>
+
+      <section class="staff-screen" id="staff-screen-receive-deliveries">
+        <div class="staff-grid staff-receive-grid">
+          <div class="staff-card scanner-card"><div class="scanner-icon"><i class="ti ti-camera"></i></div><h2>Scan Delivery QR Code</h2><p>Scan to retrieve delivery details. Scanning does not complete receipt.</p><button class="staff-btn primary" id="open-camera"><i class="ti ti-camera"></i> Open Camera</button><div id="staff-qr-reader" hidden></div><div class="staff-or"><span>OR</span></div><label class="delivery-search-label">Enter Delivery ID<div><input id="delivery-id-input" type="text" placeholder="DEL-001 or PO number"><button class="staff-btn secondary" id="delivery-search-button" type="button"><i class="ti ti-search"></i> Search</button></div></label></div>
+          <div class="staff-card delivery-placeholder" id="delivery-placeholder"><i class="ti ti-package-import"></i><h2>Delivery information will appear here</h2><p>Scan a QR code or search a Delivery ID to begin verification.</p></div>
+          <form class="staff-card delivery-verification" id="delivery-verification" hidden>
+            <div class="staff-card-header"><div><h2>Delivery Information</h2><p id="verify-delivery-status">Pending verification</p></div><span class="staff-badge pending">Pending</span></div>
+            <div class="delivery-info-grid"><div><span>Delivery ID</span><strong id="verify-delivery-id">—</strong></div><div><span>Purchase Order</span><strong id="verify-po-number">—</strong></div><div><span>Supplier</span><strong id="verify-supplier">—</strong></div><div><span>Expected Delivery Date</span><strong id="verify-delivery-date">—</strong></div></div>
+            <div class="delivery-item-row"><div><span>Order Status</span><strong id="verify-delivery-status-label">—</strong></div><div><span>Expected Quantity</span><strong id="verify-expected-quantity">—</strong></div></div>
+            <div class="staff-table-card" style="border:0;box-shadow:none;margin-bottom:12px"><table><thead><tr><th>Item</th><th>Quantity</th></tr></thead><tbody id="verify-items-tbody"></tbody></table></div>
+            <div class="verification-fields"><label>Received Quantity<input id="received-quantity" type="number" min="0" step="0.01" required></label><label>Condition<select id="delivery-condition" required><option value="">Select condition</option><option>Good Condition</option><option>Damaged</option><option>Partial Delivery</option></select></label></div>
+            <fieldset><legend>Decision</legend><label><input type="radio" name="delivery-decision" value="complete" required> Complete Delivery</label><label><input type="radio" name="delivery-decision" value="partial"> Partial Delivery</label><label><input type="radio" name="delivery-decision" value="reject"> Reject Delivery</label></fieldset>
+            <label id="rejection-reason-wrap" hidden>Rejection Reason<textarea id="rejection-reason" rows="2" placeholder="Explain why this delivery is rejected"></textarea></label>
+            <div class="staff-form-actions"><button type="button" class="staff-btn secondary" id="delivery-cancel">Cancel</button><button type="submit" class="staff-btn primary"><i class="ti ti-check"></i> Confirm Delivery</button></div>
+          </form>
+        </div>
+      </section>
+
+      <section class="staff-screen" id="staff-screen-delivery-history">
+        <div class="staff-toolbar"><div class="staff-search"><i class="ti ti-search"></i><input id="history-search" type="search" placeholder="Search delivery, supplier, or PO"></div><select id="history-filter"><option value="all">All statuses</option><option>Delivered</option><option>Partial</option><option>Rejected</option></select><select id="history-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></div>
+        <div class="staff-table-card"><table><thead><tr><th>Delivery ID</th><th>Supplier</th><th>Purchase Order</th><th>Status</th><th>Date Received</th><th>Received By</th></tr></thead><tbody id="delivery-history-tbody"></tbody></table></div>
+      </section>
+
+      <section class="staff-screen" id="staff-screen-support">
+        <div class="staff-grid staff-adjustment-layout">
+          <form class="staff-card staff-form-card" id="staff-support-form">
+            <div class="staff-card-header"><div><h2>Submit Support Request</h2><p>Contact Byte Me procurement support</p></div></div>
+            <label>Category
+              <select id="staff-support-category" required>
+                <option value="">Select category</option>
+                <option>Account Issue</option>
+                <option>Password Concern</option>
+                <option>Purchase Order Concern</option>
+                <option>Delivery Concern</option>
+                <option>Other</option>
+              </select>
+            </label>
+            <label>Subject<input id="staff-support-subject" type="text" placeholder="Brief summary of your concern" required></label>
+            <label>Message<textarea id="staff-support-message" rows="5" placeholder="Describe your issue in detail" required></textarea></label>
+            <div class="staff-form-actions">
+              <button type="button" class="staff-btn secondary" id="staff-support-reset">Clear</button>
+              <button type="submit" class="staff-btn primary"><i class="ti ti-send"></i> Submit Request</button>
+            </div>
+          </form>
+          <div class="staff-card">
+            <div class="staff-card-header"><div><h2>My Support Tickets</h2><p>Track status updates from the Manager</p></div></div>
+            <div id="staff-support-ticket-list" class="staff-feed"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="staff-screen" id="staff-screen-inventory-reports">
+        <div class="staff-report-header"><div><h2>Inventory Report</h2><p>Current stock position and reorder risk</p></div><div><button class="staff-btn secondary" data-export="inventory-pdf"><i class="ti ti-file-type-pdf"></i> Export PDF</button><button class="staff-btn primary" data-export="inventory-excel"><i class="ti ti-file-spreadsheet"></i> Export Excel</button></div></div><div class="staff-table-card"><table><thead><tr><th>Item ID</th><th>Item</th><th>Stock</th><th>Reorder Level</th><th>Status</th></tr></thead><tbody id="inventory-report-tbody"></tbody></table></div>
+      </section>
+
+      <section class="staff-screen" id="staff-screen-receiving-reports">
+        <div class="staff-report-header"><div><h2>Receiving Report</h2><p>Completed, partial, and rejected deliveries</p></div><div><button class="staff-btn secondary" data-export="receiving-pdf"><i class="ti ti-file-type-pdf"></i> Export PDF</button><button class="staff-btn primary" data-export="receiving-excel"><i class="ti ti-file-spreadsheet"></i> Export Excel</button></div></div><div class="staff-table-card"><table><thead><tr><th>Delivery</th><th>Supplier</th><th>PO</th><th>Received Qty</th><th>Status</th><th>Date</th></tr></thead><tbody id="receiving-report-tbody"></tbody></table></div>
+      </section>
+
+    </div>
+  </main>
+</div>
+<div class="staff-toast" id="staff-toast"><i class="ti ti-circle-check"></i><span></span></div>
+</body>
+</html>

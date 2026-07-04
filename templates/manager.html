@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Byte Me — Manager Portal</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script defer src="{{ url_for('static', filename='js/portal-api.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/portal-profile.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/password-toggle.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/portal-sidebar.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/portal-notifications.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/manager-portal.js') }}"></script>
+  <style>
+    .staff-kpi-grid.eight { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+    .staff-kpi.warn strong { color: var(--warning); }
+    .summary-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .summary-stat { padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--sage-50); text-align: center; }
+    .summary-stat span { display: block; color: var(--muted); font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+    .summary-stat strong { display: block; margin-top: 6px; font-size: 22px; color: var(--ink); }
+    .summary-stat.warn strong { color: var(--warning); }
+    .summary-stat.danger strong { color: var(--danger); }
+    .summary-stat.good strong { color: var(--sage-700); }
+    .inventory-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .inventory-split h3 { margin-bottom: 10px; color: var(--ink); font-size: 11px; font-weight: 650; }
+    .mini-list { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; }
+    .mini-list-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #eceeeb; border-radius: 8px; font-size: 10px; }
+    .mini-list-item span { color: var(--muted); font-size: 9px; }
+    .staff-btn.compact { min-height: 28px; padding: 4px 9px; font-size: 9px; }
+    .staff-btn.danger { border-color: #edc8c8; background: #fff3f3; color: var(--danger); }
+    .staff-btn.danger:hover { background: #faece7; }
+    .staff-table-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+    .staff-modal-backdrop { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(20, 35, 28, .42); }
+    .staff-modal-backdrop[hidden] { display: none; }
+    .staff-modal { width: min(460px, 100%); padding: 22px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 24px 60px rgba(18, 32, 25, .22); }
+    .staff-modal-header { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+    .staff-modal-header h2 { color: var(--ink); font-size: 14px; font-weight: 650; }
+    .staff-modal-header p { margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .staff-modal-close { width: 32px; height: 32px; border: 0; border-radius: 8px; background: var(--bg); color: var(--sage-900); cursor: pointer; }
+    .staff-modal-body { display: flex; flex-direction: column; gap: 12px; }
+    .staff-modal-body label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 10px; font-weight: 600; }
+    .staff-modal-body input, .staff-modal-body select { width: 100%; padding: 10px 11px; border: 1px solid #cfd5d0; border-radius: 8px; background: #fff; color: var(--ink); font-size: 11px; outline: 0; }
+    .staff-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+    .read-only-note { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 20px; background: var(--sage-50); color: var(--sage-700); font-size: 9px; font-weight: 650; }
+    .staff-subnav a { display: block; width: 100%; padding: 8px 12px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 11px; text-align: left; text-decoration: none; cursor: pointer; }
+    .staff-subnav a:hover { border-left-color: var(--sage-700); color: var(--sage-900); font-weight: 600; }
+    @media (max-width: 760px) { .inventory-split, .summary-stats { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body data-username="{{ username }}" data-is-manager="true" data-portal-role="manager">
+<div class="staff-app">
+  <aside class="staff-sidebar" id="staff-sidebar">
+    <div class="staff-brand">
+      <div class="staff-brand-mark">B</div>
+      <div class="staff-brand-copy"><strong>Byte Me</strong><span>Manager Portal</span></div>
+    </div>
+    <nav class="staff-nav">
+      <div class="staff-nav-label">Workspace</div>
+      <button class="staff-nav-item active" data-title="Dashboard" data-screen="dashboard"><i class="ti ti-home"></i><span>Dashboard</span></button>
+      <button class="staff-nav-item" data-title="Inventory Management" data-screen="inventory-list"><i class="ti ti-package"></i><span>Inventory Management</span></button>
+      <button class="staff-nav-item" data-title="Purchase Requests" data-screen="purchase-requests"><i class="ti ti-clipboard-list"></i><span>Purchase Requests</span></button>
+      <button class="staff-nav-item" data-title="Purchase Orders" data-screen="purchase-orders"><i class="ti ti-file-text"></i><span>Purchase Orders</span></button>
+      <button class="staff-nav-item" data-title="Delivery Monitoring" data-screen="delivery-monitoring"><i class="ti ti-truck-delivery"></i><span>Delivery Monitoring</span></button>
+      <button class="staff-nav-item" data-title="User Management" data-screen="user-management"><i class="ti ti-users"></i><span>User Management</span></button>
+      <button class="staff-nav-item" data-title="Support Requests" data-screen="support-requests"><i class="ti ti-lifebuoy"></i><span>Support Requests</span></button>
+
+      <div class="staff-nav-group">
+        <button class="staff-nav-item group-toggle" data-title="Settings"><i class="ti ti-settings"></i><span>Settings</span><i class="ti ti-chevron-down group-arrow"></i></button>
+        <div class="staff-subnav">
+          <a href="/profile">Profile</a>
+          <a href="/change-password">Change Password</a>
+          <a href="/logout?portal=manager">Logout</a>
+        </div>
+      </div>
+    </nav>
+  </aside>
+  <div class="staff-sidebar-overlay" id="staff-sidebar-overlay"></div>
+
+  <main class="staff-main">
+    {% if days_remaining <= 7 and days_remaining > 0 %}
+    <div class="pw-expiry-banner {% if days_remaining <= 3 %}danger{% else %}warn{% endif %}">
+      <i class="ti ti-alert-triangle"></i>
+      <span>Your password expires in <strong>{{ days_remaining }} day{% if days_remaining != 1 %}s{% endif %}</strong>. <a href="/change-password">Change it now</a> to avoid being locked out.</span>
+    </div>
+    {% endif %}
+
+    <header class="staff-topbar">
+      <div class="staff-title-wrap">
+        <button class="staff-menu-button" id="staff-menu-button" aria-label="Toggle sidebar"><i class="ti ti-menu-2"></i></button>
+        <div>
+          <h1 id="staff-page-title">Dashboard Overview</h1>
+          <p id="staff-page-subtitle">Procurement, inventory, and team oversight</p>
+        </div>
+      </div>
+      <div class="staff-user">
+        <div class="portal-notifications-wrap">
+          <button type="button" class="portal-notification-button" id="portal-notification-button" aria-label="Notifications"><i class="ti ti-bell"></i><span id="portal-notification-count" hidden>0</span></button>
+          <div class="portal-notification-panel" id="portal-notification-panel" hidden>
+            <div class="portal-notification-header"><strong>Notifications</strong><button type="button" id="portal-notification-mark-all">Mark all as read</button></div>
+            <div id="portal-notification-list" class="portal-notification-list"></div>
+          </div>
+        </div>
+        <div class="staff-user-copy"><strong id="portal-user-name">{{ username }}</strong><span>Manager</span></div>
+        <div class="staff-avatar" id="portal-user-avatar">MG</div>
+      </div>
+    </header>
+
+    <div class="staff-content">
+      <!-- Dashboard -->
+      <section class="staff-screen active" id="staff-screen-dashboard">
+        <div class="staff-kpi-grid eight">
+          <div class="staff-kpi"><span>Total Inventory Items</span><strong id="kpi-total-inventory">0</strong><i class="ti ti-package"></i></div>
+          <div class="staff-kpi alert"><span>Low Stock Items</span><strong id="kpi-low-stock">0</strong><i class="ti ti-alert-triangle"></i></div>
+          <div class="staff-kpi"><span>Pending Purchase Requests</span><strong id="kpi-pending-pr">0</strong><i class="ti ti-clipboard-list"></i></div>
+          <div class="staff-kpi warn"><span>Pending Purchase Orders</span><strong id="kpi-pending-po">0</strong><i class="ti ti-file-text"></i></div>
+          <div class="staff-kpi"><span>Active Suppliers</span><strong id="kpi-active-suppliers">0</strong><i class="ti ti-building-store"></i></div>
+          <div class="staff-kpi"><span>Pending Deliveries</span><strong id="kpi-pending-deliveries">0</strong><i class="ti ti-truck-loading"></i></div>
+          <div class="staff-kpi good"><span>Completed Deliveries</span><strong id="kpi-completed-deliveries">0</strong><i class="ti ti-circle-check"></i></div>
+          <div class="staff-kpi alert"><span>Open Support Tickets</span><strong id="kpi-open-support">0</strong><i class="ti ti-lifebuoy"></i></div>
+        </div>
+
+        <div class="staff-card" style="margin-bottom:18px">
+          <div class="staff-card-header">
+            <div><h2>Recent Activities</h2><p>Latest procurement and inventory events</p></div>
+          </div>
+          <div class="staff-table-card" style="border:0;box-shadow:none">
+            <table>
+              <thead><tr><th>Event</th><th>Item / Ref</th><th>Status</th><th>Time</th></tr></thead>
+              <tbody id="dashboard-activity-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="staff-grid staff-grid-two" style="margin-bottom:18px">
+          <div class="staff-card">
+            <div class="staff-card-header">
+              <div><h2>Inventory Status</h2><p>Low stock and out-of-stock items</p></div>
+              <button class="staff-link-button" data-screen="inventory-list">View all</button>
+            </div>
+            <div class="inventory-split">
+              <div>
+                <h3><i class="ti ti-alert-triangle"></i> Low Stock</h3>
+                <div id="dashboard-low-stock-list" class="mini-list"></div>
+              </div>
+              <div>
+                <h3><i class="ti ti-ban"></i> Out of Stock</h3>
+                <div id="dashboard-out-stock-list" class="mini-list"></div>
+              </div>
+            </div>
+          </div>
+          <div class="staff-card">
+            <div class="staff-card-header">
+              <div><h2>Purchase Request Summary</h2><p>Staff-submitted procurement requests</p></div>
+              <button class="staff-link-button" data-screen="purchase-requests">View all</button>
+            </div>
+            <div class="summary-stats">
+              <div class="summary-stat warn"><span>Pending</span><strong id="dash-pr-pending">0</strong></div>
+              <div class="summary-stat good"><span>Approved</span><strong id="dash-pr-approved">0</strong></div>
+              <div class="summary-stat danger"><span>Rejected</span><strong id="dash-pr-rejected">0</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="staff-grid staff-grid-two" style="margin-bottom:18px">
+          <div class="staff-card">
+            <div class="staff-card-header">
+              <div><h2>Purchase Order Summary</h2><p>Pipeline status across all orders</p></div>
+              <button class="staff-link-button" data-screen="purchase-orders">View all</button>
+            </div>
+            <div class="summary-stats">
+              <div class="summary-stat warn"><span>Waiting</span><strong id="dash-po-waiting">0</strong></div>
+              <div class="summary-stat good"><span>Accepted</span><strong id="dash-po-accepted">0</strong></div>
+              <div class="summary-stat danger"><span>Rejected</span><strong id="dash-po-rejected">0</strong></div>
+            </div>
+            <div style="margin-top:12px;text-align:center">
+              <div class="summary-stat good" style="display:inline-block;min-width:140px"><span>Completed</span><strong id="dash-po-completed">0</strong></div>
+            </div>
+          </div>
+          <div class="staff-card">
+            <div class="staff-card-header">
+              <div><h2>Delivery Monitoring</h2><p>Shipment pipeline overview</p></div>
+              <button class="staff-link-button" data-screen="delivery-monitoring">View all</button>
+            </div>
+            <div class="summary-stats">
+              <div class="summary-stat warn"><span>Pending</span><strong id="dash-del-pending">0</strong></div>
+              <div class="summary-stat good"><span>Completed</span><strong id="dash-del-completed">0</strong></div>
+            </div>
+            <div id="dashboard-delivery-feed" class="staff-feed" style="margin-top:14px"></div>
+          </div>
+        </div>
+
+        <div class="staff-card">
+          <div class="staff-card-header">
+            <div><h2>Latest Support Requests</h2><p>Open tickets from staff and suppliers</p></div>
+            <button class="staff-link-button" data-screen="support-requests">View all</button>
+          </div>
+          <div id="dashboard-support-feed" class="staff-feed"></div>
+        </div>
+      </section>
+
+      <!-- Inventory Management -->
+      <section class="staff-screen" id="staff-screen-inventory-list">
+        <div class="staff-toolbar">
+          <div class="staff-search"><i class="ti ti-search"></i><input id="inventory-search" type="search" placeholder="Search item, name, or supplier"></div>
+          <select id="inventory-supplier-filter"><option value="">All suppliers</option></select>
+          <select id="inventory-status-filter">
+            <option value="all">All statuses</option>
+            <option value="in-stock">In Stock</option>
+            <option value="low-stock">Low Stock</option>
+            <option value="critical">Critical</option>
+            <option value="out-of-stock">Out of Stock</option>
+          </select>
+          <button type="button" class="staff-btn primary compact" id="btn-add-ingredient"><i class="ti ti-plus"></i> Add Ingredient</button>
+        </div>
+        <div class="staff-table-card">
+          <table>
+            <thead><tr><th>Item ID</th><th>Item Name</th><th>Supplier</th><th>Current Stock</th><th>Reorder Level</th><th>Unit Price</th><th>Unit</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="manager-inventory-tbody"></tbody>
+          </table>
+          <div class="staff-pagination">
+            <span id="inventory-page-info">Page 1</span>
+            <div>
+              <button type="button" id="inventory-prev"><i class="ti ti-chevron-left"></i></button>
+              <button type="button" id="inventory-next"><i class="ti ti-chevron-right"></i></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Purchase Requests -->
+      <section class="staff-screen" id="staff-screen-purchase-requests">
+        <div class="staff-card-header" style="margin-bottom:15px">
+          <div><h2>All Purchase Requests</h2><p>Pending, approved, and rejected staff requests — pending items appear first</p></div>
+        </div>
+        <div class="staff-table-card">
+          <table>
+            <thead><tr><th>Request ID</th><th>Item</th><th>Supplier</th><th>Qty</th><th>Requested By</th><th>Reason</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="purchase-requests-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Purchase Orders -->
+      <section class="staff-screen" id="staff-screen-purchase-orders">
+        <div class="staff-card staff-form-card" style="margin-bottom:18px">
+          <div class="staff-card-header">
+            <div><h2>Create Manual Purchase Order</h2><p>Queue a new order for approval in the pipeline</p></div>
+          </div>
+          <div class="staff-form-row">
+            <label>Tracked Ingredient<select id="manual-po-item" required></select></label>
+            <label>Order Quantity<input id="manual-po-qty" type="number" min="1" step="0.01" placeholder="e.g. 25" required></label>
+          </div>
+          <p style="font-size:10px;color:var(--muted)" id="manual-po-supplier-hint">Supplier: —</p>
+          <div class="staff-form-actions">
+            <button type="button" class="staff-btn primary" id="manual-po-submit"><i class="ti ti-file-plus"></i> Queue Purchase Order</button>
+          </div>
+        </div>
+        <div class="staff-table-card">
+          <table>
+            <thead><tr><th>PO Number</th><th>Item</th><th>Qty</th><th>Supplier</th><th>Type</th><th>Total</th><th>Status</th><th>Date</th><th>Actions</th></tr></thead>
+            <tbody id="purchase-orders-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Delivery Monitoring -->
+      <section class="staff-screen" id="staff-screen-delivery-monitoring">
+        <div class="staff-card-header" style="margin-bottom:15px">
+          <div><h2>Delivery Monitoring</h2><p>Read-only tracking from purchase order through inventory verification</p></div>
+          <span class="read-only-note"><i class="ti ti-eye"></i> View only</span>
+        </div>
+        <div class="staff-table-card">
+          <table>
+            <thead><tr><th>Delivery ID</th><th>Supplier</th><th>Purchase Order</th><th>Status</th><th>Date</th><th>Received By</th></tr></thead>
+            <tbody id="delivery-monitoring-tbody"></tbody>
+          </table>
+        </div>
+        <div class="staff-card-header" style="margin:24px 0 15px">
+          <div><h2>Delivery Resolutions</h2><p>Supplier resolution requests for rejected deliveries — track refunds, redeliveries, and manager responses</p></div>
+        </div>
+        <div class="staff-table-card">
+          <table>
+            <thead><tr><th>Resolution ID</th><th>PO</th><th>Supplier</th><th>Item</th><th>Action</th><th>Status</th><th>New Delivery ID</th><th>Date</th><th>Manager Response</th></tr></thead>
+            <tbody id="delivery-resolutions-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- User Management -->
+      <section class="staff-screen" id="staff-screen-user-management">
+        <div class="staff-card-header" style="margin-bottom:15px">
+          <div>
+            <h2>User Management</h2>
+            <p>Create and maintain inventory staff and supplier accounts</p>
+          </div>
+          <div class="staff-table-actions">
+            <button type="button" class="staff-btn primary compact" id="btn-create-staff"><i class="ti ti-user-plus"></i> Create Staff</button>
+            <button type="button" class="staff-btn secondary compact" id="btn-create-supplier"><i class="ti ti-building-store"></i> Register Supplier</button>
+          </div>
+        </div>
+        <div class="staff-kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:18px">
+          <div class="staff-kpi"><span>Inventory Staff</span><strong id="staff-user-count">0</strong><i class="ti ti-users"></i></div>
+          <div class="staff-kpi"><span>Supplier Accounts</span><strong id="supplier-user-count">0</strong><i class="ti ti-building-store"></i></div>
+          <div class="staff-kpi alert"><span>Disabled Accounts</span><strong id="disabled-user-count">0</strong><i class="ti ti-ban"></i></div>
+        </div>
+        <div class="staff-table-card">
+          <table>
+            <thead><tr><th>Username</th><th>Account Type</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="user-management-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Support Requests -->
+      <section class="staff-screen" id="staff-screen-support-requests">
+        <div class="staff-table-card">
+          <table>
+            <thead><tr><th>Ticket ID</th><th>User</th><th>Role</th><th>Category</th><th>Subject</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="support-requests-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="staff-toast" id="staff-toast"><i class="ti ti-circle-check"></i><span></span></div>
+
+<div class="staff-modal-backdrop" id="user-modal" hidden>
+  <div class="staff-modal" role="dialog" aria-modal="true" aria-labelledby="user-modal-title">
+    <div class="staff-modal-header">
+      <div>
+        <h2 id="user-modal-title">Create Account</h2>
+        <p>Manager accounts cannot be managed here.</p>
+      </div>
+      <button type="button" class="staff-modal-close" id="user-modal-close" aria-label="Close"><i class="ti ti-x"></i></button>
+    </div>
+    <div class="staff-modal-body">
+      <input type="hidden" id="managed-user-id">
+      <label>Account Type
+        <select id="managed-user-role">
+          <option value="staff">Inventory Staff</option>
+          <option value="supplier">Supplier</option>
+        </select>
+      </label>
+      <label>Username
+        <input type="text" id="managed-username" autocomplete="off" placeholder="Enter username">
+      </label>
+      <label id="managed-company-group" style="display:none">Company Name
+        <input type="text" id="managed-company-name" autocomplete="organization" placeholder="Enter supplier company name">
+      </label>
+      <label id="managed-email-group" style="display:none">Email
+        <input type="email" id="managed-email" autocomplete="email" placeholder="orders@supplier.ph">
+      </label>
+      <label id="managed-phone-group" style="display:none">Phone
+        <input type="text" id="managed-phone" autocomplete="tel" placeholder="+63 9XX XXX XXXX">
+      </label>
+      <div id="managed-catalog-group" style="display:none">
+        <label>Offered Ingredients</label>
+        <div id="managed-catalog-rows"></div>
+        <button type="button" class="staff-btn secondary compact" id="managed-catalog-add" style="margin-top:8px"><i class="ti ti-plus"></i> Add Ingredient</button>
+      </div>
+      <label id="managed-password-group">Temporary Password
+        <div class="password-field-wrap">
+          <input type="password" id="managed-password" autocomplete="new-password" placeholder="Enter temporary password">
+        </div>
+      </label>
+    </div>
+    <div class="staff-modal-actions">
+      <button type="button" class="staff-btn secondary" id="user-modal-cancel">Cancel</button>
+      <button type="button" class="staff-btn primary" id="user-modal-save">Save Account</button>
+    </div>
+  </div>
+</div>
+
+<div class="staff-modal-backdrop" id="ingredient-modal" hidden>
+  <div class="staff-modal" role="dialog" aria-modal="true" aria-labelledby="ingredient-modal-title">
+    <div class="staff-modal-header">
+      <div>
+        <h2 id="ingredient-modal-title">Add Ingredient</h2>
+        <p>Register a new inventory item with supplier pricing</p>
+      </div>
+      <button type="button" class="staff-modal-close" id="ingredient-modal-close" aria-label="Close"><i class="ti ti-x"></i></button>
+    </div>
+    <div class="staff-modal-body">
+      <input type="hidden" id="ingredient-edit-id">
+      <label>Ingredient Name<input type="text" id="ingredient-name" placeholder="e.g. Chicken Breast"></label>
+      <label>Supplier<select id="ingredient-supplier"></select></label>
+      <div class="staff-form-row">
+        <label>Agreed Price (₱)<input type="number" id="ingredient-price" min="0" step="0.01" placeholder="e.g. 220"></label>
+        <label>Reorder Threshold<input type="number" id="ingredient-threshold" min="0" step="0.01" placeholder="e.g. 25"></label>
+      </div>
+      <div class="staff-form-row">
+        <label>Unit<input type="text" id="ingredient-unit" placeholder="kg, L, pcs" value="kg"></label>
+        <label>Starting Quantity<input type="number" id="ingredient-stock" min="0" step="0.01" placeholder="0" value="0"></label>
+      </div>
+    </div>
+    <div class="staff-modal-actions">
+      <button type="button" class="staff-btn secondary" id="ingredient-modal-cancel">Cancel</button>
+      <button type="button" class="staff-btn primary" id="ingredient-modal-save">Save Ingredient</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
